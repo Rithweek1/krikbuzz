@@ -9,6 +9,7 @@ export const DEMO_MATCH_ID = 'demo';
 const DEFAULT_INTERVAL_MS = 3000;
 
 let timer = null;
+let starting = null;
 let inFlight = false;
 let state = {
   matchId: DEMO_MATCH_ID,
@@ -186,13 +187,34 @@ export const generateNextBall = async (rng = Math.random) => {
   try {
     const outcome = pickDelivery(rng);
     outcome.commentary = await generateBallCommentary(outcome, rng);
-    const { ballDoc, nextState } = applyDelivery(state, outcome);
 
-    const savedBall = await Ball.create(ballDoc);
+    let savedBall = null;
+    let nextState = null;
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const result = applyDelivery(state, outcome);
+      nextState = result.nextState;
+      try {
+        savedBall = await Ball.create(result.ballDoc);
+        break;
+      } catch (err) {
+        if (err?.code === 11000 && attempt < 2) {
+          const lastBall = await Ball.findOne({ matchId: DEMO_MATCH_ID })
+            .sort({ seq: -1 })
+            .select('seq')
+            .lean();
+          state = { ...state, seq: Math.max(state.seq, lastBall?.seq ?? 0) };
+          continue;
+        }
+        throw err;
+      }
+    }
+
     const overCompleted = outcome.isLegal && state.legalBalls % 6 === 5;
     if (overCompleted) {
-      await scoreCompletedOver(DEMO_MATCH_ID, ballDoc.innings, ballDoc.over);
+      await scoreCompletedOver(DEMO_MATCH_ID, savedBall.innings, savedBall.over);
     }
+
     const updatedMatch = await Match.findOneAndUpdate(
       { matchId: DEMO_MATCH_ID },
       {
@@ -224,22 +246,31 @@ export const generateNextBall = async (rng = Math.random) => {
 
 export const startDemoSimulator = async (intervalMs = DEFAULT_INTERVAL_MS) => {
   if (timer) return;
+  if (starting) return starting;
   if (mongoose.connection.readyState !== 1) {
     console.warn('[demo] Skipping demo simulator start because MongoDB is not connected.');
     return;
   }
 
-  await ensureDemoMatch();
-  console.log(`[demo] Starting infinite demo match simulator (every ${intervalMs}ms, next seq: ${state.seq + 1})`);
+  starting = (async () => {
+    await ensureDemoMatch();
+    if (timer) return;
+    console.log(`[demo] Starting infinite demo match simulator (every ${intervalMs}ms, next seq: ${state.seq + 1})`);
 
-  timer = setInterval(() => {
-    generateNextBall().catch((err) => {
-      console.error('[demo] Failed to generate/persist ball:', err.message);
-    });
-  }, intervalMs);
+    timer = setInterval(() => {
+      generateNextBall().catch((err) => {
+        console.error('[demo] Failed to generate/persist ball:', err.message);
+      });
+    }, intervalMs);
 
-  // Do not keep process alive solely for this timer during shutdown
-  if (typeof timer.unref === 'function') timer.unref();
+    if (typeof timer.unref === 'function') timer.unref();
+  })();
+
+  try {
+    await starting;
+  } finally {
+    starting = null;
+  }
 };
 
 export const stopDemoSimulator = () => {
