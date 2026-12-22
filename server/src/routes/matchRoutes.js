@@ -1,0 +1,19 @@
+import { Router } from 'express';
+import { getMatchBalls, getMatches, simulateNextBall } from '../controllers/matchController.js';
+import { createPrediction, getLeaderboard } from '../controllers/predictionController.js';
+import { getChatMessages, postChatMessage } from '../controllers/chatController.js';
+import { askMatch } from '../controllers/askController.js';
+import { authenticate, requireAdmin } from '../middleware/auth.js';
+
+const router = Router();
+
+router.get('/', getMatches);
+router.get('/:id/balls', getMatchBalls);
+router.post('/:id/simulate', authenticate, requireAdmin, simulateNextBall);
+router.post('/:id/predictions', authenticate, createPrediction);
+router.get('/:id/leaderboard', getLeaderboard);
+router.get('/:id/chat', getChatMessages);
+router.post('/:id/chat', authenticate, postChatMessage);
+router.post('/:id/ask', askMatch);
+
+export default router;
