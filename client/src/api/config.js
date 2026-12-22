@@ -1,6 +1,11 @@
 const trimSlash = (url) => (url || '').trim().replace(/\/+$/, '');
+const ensureApiBase = (url) => {
+  const clean = trimSlash(url);
+  if (!clean) return '';
+  return clean.endsWith('/api') ? clean : `${clean}/api`;
+};
 
-const rawApi = trimSlash(import.meta.env.VITE_API_URL);
+const rawApi = ensureApiBase(import.meta.env.VITE_API_URL);
 const rawWs = trimSlash(import.meta.env.VITE_WS_URL);
 
 export const API_URL =
