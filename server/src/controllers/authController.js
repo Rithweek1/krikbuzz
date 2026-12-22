@@ -32,7 +32,6 @@ export const signup = async (req, res, next) => {
 
     const hashedPassword = await bcrypt.hash(password, SALT_ROUNDS);
 
-    // Public signup always assigns the 'fan' role regardless of request body.
     const user = await User.create({
       name,
       email,

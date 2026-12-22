@@ -1,13 +1,18 @@
 import { Match } from '../models/Match.js';
 import { Prediction } from '../models/Prediction.js';
 import { AppError } from '../middleware/errorHandler.js';
-import { BUCKETS, isOverLocked } from '../services/predictionService.js';
+import { BUCKETS, getLeaderboardData, getMyPredictionsData, isOverLocked } from '../services/predictionService.js';
+
+const parseStrictInt = (val) => {
+  if (val === '' || val === null || val === undefined) return NaN;
+  return Number(val);
+};
 
 export const createPrediction = async (req, res, next) => {
   try {
     const matchId = (req.params.id || '').trim();
-    const innings = Number(req.body?.innings);
-    const over = Number(req.body?.over);
+    const innings = parseStrictInt(req.body?.innings);
+    const over = parseStrictInt(req.body?.over);
     const bucket = typeof req.body?.bucket === 'string' ? req.body.bucket.trim() : '';
 
     if (!matchId) throw new AppError('Match ID is required', 400);
@@ -23,17 +28,13 @@ export const createPrediction = async (req, res, next) => {
 
     const match = await Match.findOne({ matchId }).lean();
     if (!match) throw new AppError('Match not found', 404);
+    const cycle = match.cycle ?? 1;
 
     if (isOverLocked(match, innings, over)) {
       throw new AppError(`Predictions are locked for innings ${innings}, over ${over}`, 409);
     }
 
-    const existing = await Prediction.findOne({
-      userId: req.user._id,
-      matchId,
-      innings,
-      over,
-    })
+    const existing = await Prediction.findOne({ userId: req.user._id, matchId, cycle, innings, over })
       .select('_id')
       .lean();
     if (existing) {
@@ -43,6 +44,7 @@ export const createPrediction = async (req, res, next) => {
     const prediction = await Prediction.create({
       userId: req.user._id,
       matchId,
+      cycle,
       innings,
       over,
       bucket,
@@ -60,41 +62,19 @@ export const getLeaderboard = async (req, res, next) => {
   try {
     const matchId = (req.params.id || '').trim();
     if (!matchId) throw new AppError('Match ID is required', 400);
+    const leaderboard = await getLeaderboardData(matchId);
+    res.status(200).json({ matchId, leaderboard });
+  } catch (err) {
+    next(err);
+  }
+};
 
-    const rows = await Prediction.aggregate([
-      { $match: { matchId } },
-      {
-        $group: {
-          _id: '$userId',
-          points: { $sum: '$points' },
-          predictions: { $sum: 1 },
-          correct: { $sum: { $cond: [{ $eq: ['$status', 'won'] }, 1, 0] } },
-        },
-      },
-      { $sort: { points: -1, correct: -1 } },
-      { $limit: 50 },
-      {
-        $lookup: {
-          from: 'users',
-          localField: '_id',
-          foreignField: '_id',
-          as: 'user',
-        },
-      },
-      { $unwind: { path: '$user', preserveNullAndEmptyArrays: true } },
-      {
-        $project: {
-          _id: 0,
-          userId: '$_id',
-          name: { $ifNull: ['$user.name', 'Fan'] },
-          points: 1,
-          predictions: 1,
-          correct: 1,
-        },
-      },
-    ]);
-
-    res.status(200).json({ matchId, leaderboard: rows });
+export const getMyPredictions = async (req, res, next) => {
+  try {
+    const matchId = (req.params.id || '').trim();
+    if (!matchId) throw new AppError('Match ID is required', 400);
+    const predictions = await getMyPredictionsData(matchId, req.user._id);
+    res.status(200).json({ matchId, predictions });
   } catch (err) {
     next(err);
   }

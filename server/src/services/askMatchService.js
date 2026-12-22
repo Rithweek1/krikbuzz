@@ -1,75 +1,117 @@
-import { Match } from '../models/Match.js';
-import { Ball } from '../models/Ball.js';
-import { calculateRunRate, formatOvers } from '../utils/scoring.js';
+import { generateGeminiText } from './geminiService.js';
+import { getMatchStatsSnapshot } from './matchStatsService.js';
 
-export const answerMatchQuestion = async (matchId, rawQuestion) => {
-  const question = (rawQuestion || '').trim().toLowerCase();
-  if (!question) {
-    return { available: false, answer: 'Unavailable: please provide a question.' };
+const REFUSAL_PREFIX = "I can't answer that from the available match data.";
+
+const deterministicFallback = (snapshot, rawQuestion) => {
+  const q = rawQuestion.toLowerCase();
+  const cur = snapshot.currentScore;
+  const inn = snapshot.currentInnings;
+
+  if (/\b(weather|humidity|rain|stadium|venue|pitch|crowd|toss|umpire|1983|world cup|ipl|captain|age|salary|tomorrow|predict|who will win)\b/.test(q)) {
+    return { available: false, answer: `${REFUSAL_PREFIX} I only have ball-by-ball match statistics for ${snapshot.matchId}.` };
   }
 
-  const match = await Match.findOne({ matchId }).lean();
-  if (!match) {
-    return { available: false, answer: 'Unavailable: match not found.' };
-  }
-
-  const battingTeam = match.innings === 2 ? match.teamB : match.teamA;
-  const overs = formatOvers(match.legalBalls);
-  const runRate = calculateRunRate(match.runs, match.legalBalls).toFixed(2);
-
-  if (/\b(top\s*scorer|highest\s*scorer|most\s*runs|leading\s*scorer)\b/.test(question)) {
-    return {
-      available: false,
-      answer: 'Unavailable: individual batter statistics are not tracked in this match.',
-    };
-  }
-
-  if (/\b(prev|previous|last)\s*over\b/.test(question)) {
-    const prevOver = Math.floor(match.legalBalls / 6) - 1;
-    if (prevOver < 0) {
-      return {
-        available: false,
-        answer: 'Unavailable: no completed previous over yet.',
-      };
+  if (/\b(top\s*scorer|highest\s*scorer|most\s*runs|leading\s*scorer)\b/.test(q)) {
+    if (!inn?.topScorer) {
+      return { available: false, answer: `${REFUSAL_PREFIX} No batter statistics have been recorded yet in this innings.` };
     }
-    const balls = await Ball.find({ matchId, innings: match.innings, over: prevOver })
-      .select('runs wickets')
-      .lean();
-    const overRuns = balls.reduce((s, b) => s + (b.runs || 0), 0);
-    const overWkts = balls.reduce((s, b) => s + (b.wickets || 0), 0);
+    const t = inn.topScorer;
     return {
       available: true,
-      answer: `Previous over (Innings ${match.innings}, Over ${prevOver}): ${overRuns} run(s) and ${overWkts} wicket(s).`,
-      data: { innings: match.innings, over: prevOver, runs: overRuns, wickets: overWkts },
+      answer: `${t.name} is the top scorer for ${inn.team} with ${t.runs} runs off ${t.balls} balls (${t.fours} fours, ${t.sixes} sixes, SR ${t.strikeRate}).`,
+      data: t,
     };
   }
 
-  if (/\b(run\s*rate|rr|scoring\s*rate)\b/.test(question)) {
+  if (/\b(top\s*bowler|most\s*wickets|leading\s*wicket|best\s*bowler)\b/.test(q)) {
+    if (!inn?.topWicketTaker) {
+      return { available: false, answer: `${REFUSAL_PREFIX} No bowler statistics have been recorded yet in this innings.` };
+    }
+    const bw = inn.topWicketTaker;
     return {
       available: true,
-      answer: `${battingTeam} current run rate is ${runRate} (${match.runs} runs in ${overs} overs).`,
-      data: { runRate: Number(runRate), runs: match.runs, overs },
+      answer: `${bw.name} leads the bowling with ${bw.wickets} wicket(s) for ${bw.runs} runs in ${bw.overs} overs (econ ${bw.economy}).`,
+      data: bw,
     };
   }
 
-  if (/\b(wicket|wickets|out|fallen)\b/.test(question)) {
+  if (/\b(prev|previous|last)\s*over\b/.test(q)) {
+    const o = inn?.lastCompletedOver;
+    if (!o) return { available: false, answer: `${REFUSAL_PREFIX} No completed over yet in this innings.` };
     return {
       available: true,
-      answer: `${battingTeam} have lost ${match.wickets} wicket(s) in innings ${match.innings}.`,
-      data: { wickets: match.wickets, innings: match.innings },
+      answer: `Last completed over (Innings ${cur.innings}, Over ${o.over}): ${o.runs} run(s) and ${o.wickets} wicket(s).`,
+      data: o,
     };
   }
 
-  if (/\b(score|runs|total|standing|status)\b/.test(question)) {
+  if (/\b(run\s*rate|rr|scoring\s*rate)\b/.test(q)) {
     return {
       available: true,
-      answer: `${battingTeam} are ${match.runs}/${match.wickets} in ${overs} overs (Innings ${match.innings}, RR ${runRate}).`,
-      data: { team: battingTeam, runs: match.runs, wickets: match.wickets, overs, runRate: Number(runRate) },
+      answer: `${cur.team}'s current run rate is ${cur.runRate.toFixed(2)} (${cur.runs}/${cur.wickets} in ${cur.overs} overs).`,
+      data: cur,
+    };
+  }
+
+  if (/\b(wicket|wickets|out|fallen)\b/.test(q)) {
+    return {
+      available: true,
+      answer: `${cur.team} have lost ${cur.wickets} wicket(s) in innings ${cur.innings}.`,
+      data: cur,
+    };
+  }
+
+  if (/\b(score|runs|total|standing|status|over|overs)\b/.test(q)) {
+    return {
+      available: true,
+      answer: `${cur.team} are ${cur.runs}/${cur.wickets} in ${cur.overs} overs (Innings ${cur.innings}, RR ${cur.runRate.toFixed(2)}).`,
+      data: cur,
     };
   }
 
   return {
     available: false,
-    answer: 'Unavailable: unsupported question. Ask about score, wickets, run rate, previous over, or top scorer.',
+    answer: `${REFUSAL_PREFIX} Try asking about the score, run rate, wickets, top scorer, top bowler, or last over.`,
   };
+};
+
+export const answerMatchQuestion = async (matchId, rawQuestion) => {
+  const question = (rawQuestion || '').trim();
+  if (!question) {
+    return { available: false, answer: 'Please enter a question about the match.' };
+  }
+
+  const snapshot = await getMatchStatsSnapshot(matchId);
+  if (!snapshot) {
+    return { available: false, answer: `${REFUSAL_PREFIX} Match "${matchId}" was not found.` };
+  }
+
+  try {
+    const res = await generateGeminiText({
+      systemInstruction:
+        `You answer cricket fans' questions STRICTLY from the provided JSON match snapshot. ` +
+        `Rules:\n` +
+        `1. Copy every number, name, and stat verbatim from the JSON. NEVER invent, estimate, or pull outside cricket facts.\n` +
+        `2. If the question asks anything NOT directly answerable from the JSON (weather, humidity, venue, stadium, toss, historical records, player bio, future predictions, or missing player stats when playerStatsAvailable is false), refuse plainly starting with: "${REFUSAL_PREFIX}"\n` +
+        `3. Answer in 1-2 concise sentences, plain text only.`,
+      prompt: JSON.stringify({ question, matchData: snapshot }),
+      temperature: 0,
+      maxOutputTokens: 160,
+      timeoutMs: 5000,
+    });
+
+    if (res.available && res.text) {
+      const refused = res.text.toLowerCase().startsWith("i can't answer that") || res.text.toLowerCase().startsWith('unavailable:');
+      return {
+        available: !refused,
+        answer: res.text,
+        source: 'ai',
+      };
+    }
+  } catch (err) {
+    console.warn('[ai:ask] Fallback used:', err.message);
+  }
+
+  return { ...deterministicFallback(snapshot, question), source: 'deterministic' };
 };

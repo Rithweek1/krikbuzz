@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
-
+import { useEffect, useRef, useState } from 'react';
 import { API_URL } from '../api/config.js';
+import { useAuth } from '../context/AuthContext.jsx';
 
 export default function ChatPanel({ matchId, messages, setMessages }) {
+  const { token, isAuthenticated } = useAuth();
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const bottomRef = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -18,13 +20,15 @@ export default function ChatPanel({ matchId, messages, setMessages }) {
     return () => { active = false; };
   }, [matchId, setMessages]);
 
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [messages.length]);
+
   const handleSend = async (e) => {
     e.preventDefault();
     setError('');
     const trimmed = text.trim();
     if (!trimmed) return;
-
-    const token = localStorage.getItem('krikbuzz:token') || localStorage.getItem('token');
     if (!token) {
       setError('Log in to send chat messages.');
       return;
@@ -34,10 +38,7 @@ export default function ChatPanel({ matchId, messages, setMessages }) {
     try {
       const res = await fetch(`${API_URL}/matches/${encodeURIComponent(matchId)}/chat`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ text: trimmed }),
       });
       const data = await res.json().catch(() => ({}));
@@ -51,15 +52,15 @@ export default function ChatPanel({ matchId, messages, setMessages }) {
   };
 
   return (
-    <section className="flex flex-col rounded-xl border border-slate-800/80 bg-[#0b1322] p-5">
+    <section className="flex max-h-[30rem] flex-col rounded-xl border border-slate-800/80 bg-[#0b1322] p-5" aria-labelledby="chat-heading">
       <div className="flex items-center justify-between border-b border-slate-800/80 pb-3">
-        <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-300">
+        <h2 id="chat-heading" className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-300">
           Live Match Chat
         </h2>
         <span className="text-xs text-slate-500">{messages.length} msgs</span>
       </div>
 
-      <ul className="mt-3 flex-1 space-y-2 overflow-y-auto max-h-[22rem] min-h-[12rem] pr-1">
+      <ul aria-live="polite" className="mt-3 min-h-[12rem] flex-1 space-y-2 overflow-y-auto pr-1">
         {messages.length === 0 ? (
           <li className="py-6 text-center text-sm text-slate-500">No messages yet.</li>
         ) : (
@@ -70,9 +71,10 @@ export default function ChatPanel({ matchId, messages, setMessages }) {
             </li>
           ))
         )}
+        <li ref={bottomRef} aria-hidden="true" />
       </ul>
 
-      {error && <p className="mt-2 text-xs text-rose-300">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-xs text-rose-300">{error}</p>}
 
       <form onSubmit={handleSend} className="mt-3 flex gap-2">
         <input
@@ -80,7 +82,8 @@ export default function ChatPanel({ matchId, messages, setMessages }) {
           value={text}
           onChange={(e) => setText(e.target.value)}
           maxLength={500}
-          placeholder="Say something..."
+          aria-label="Chat message"
+          placeholder={isAuthenticated ? 'Say something...' : 'Login to chat...'}
           className="min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500"
         />
         <button

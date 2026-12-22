@@ -39,7 +39,6 @@ export default function Navbar() {
     <header className="sticky top-0 z-50 border-b border-slate-800/80 bg-[#070d19]/95 backdrop-blur-sm">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex h-16 items-center justify-between gap-4">
-          {/* Brand */}
           <Link to="/" className="flex items-center gap-2.5 shrink-0">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-500 to-emerald-700 text-xs font-extrabold tracking-tight text-slate-950 shadow-sm">
               KL
@@ -54,7 +53,6 @@ export default function Navbar() {
             </div>
           </Link>
 
-          {/* Desktop Navigation */}
           <nav aria-label="Main navigation" className="hidden md:flex items-center gap-1.5">
             {NAV_ITEMS.map((item) => (
               <NavLink key={item.to} to={item.to} end={item.end} className={navLinkClass}>
@@ -63,7 +61,6 @@ export default function Navbar() {
             ))}
           </nav>
 
-          {/* Desktop Auth Actions */}
           <div className="hidden md:flex items-center gap-2.5">
             {isAuthenticated ? (
               <>
@@ -101,7 +98,6 @@ export default function Navbar() {
             )}
           </div>
 
-          {/* Mobile Menu Toggle */}
           <button
             type="button"
             onClick={() => setMenuOpen((open) => !open)}
@@ -123,7 +119,6 @@ export default function Navbar() {
         </div>
       </div>
 
-      {/* Mobile Navigation Drawer */}
       {menuOpen && (
         <div id="mobile-nav" className="border-t border-slate-800/80 bg-[#070d19] md:hidden">
           <nav aria-label="Mobile navigation" className="space-y-1 px-4 py-3">
@@ -141,7 +136,14 @@ export default function Navbar() {
             <div className="mt-3 border-t border-slate-800/80 pt-3">
               {isAuthenticated ? (
                 <div className="flex items-center justify-between gap-2 px-1">
-                  <span className="truncate text-sm text-slate-300">{user.name}</span>
+                  <span className="truncate text-sm text-slate-300">
+                    {user.name}
+                    {user.role === 'admin' && (
+                      <span className="ml-1.5 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-emerald-400">
+                        Admin
+                      </span>
+                    )}
+                  </span>
                   <button
                     type="button"
                     onClick={handleLogout}

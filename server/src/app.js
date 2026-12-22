@@ -11,7 +11,7 @@ const app = express();
 const VERCEL_ORIGIN_REGEX = /^https:\/\/[a-z0-9-]+\.vercel\.app$/i;
 
 const isAllowedOrigin = (origin) => {
-  if (!origin) return true; // non-browser clients (curl, health checks)
+  if (!origin) return true;
   const normalized = origin.trim().replace(/\/+$/, '');
   return env.clientOrigins.includes(normalized) || VERCEL_ORIGIN_REGEX.test(normalized);
 };

@@ -1,23 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchMatchBalls, fetchMatches } from '../api/matchApi.js';
 import { WS_BASE } from '../api/config.js';
+
 const MAX_FEED = 100;
-const formatOvers = (legalBalls) => `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`;
-const calcRunRate = (runs, legalBalls) =>
-  legalBalls > 0 ? Number(((runs * 6) / legalBalls).toFixed(2)) : 0;
 
 export function useLiveMatch(matchId) {
+  const storageKey = `krikbuzz:lastSeq:${matchId}`;
+  const cacheKey = `krikbuzz:snapshot:${matchId}`;
+
   const [match, setMatch] = useState(null);
   const [balls, setBalls] = useState([]);
   const [chatMessages, setChatMessages] = useState([]);
+  const [inningsSummary, setInningsSummary] = useState(null);
+  const [lastSeq, setLastSeq] = useState(() => Number(localStorage.getItem(storageKey)) || 0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [usingCache, setUsingCache] = useState(false);
   const [connectionState, setConnectionState] = useState('connecting');
   const [retryKey, setRetryKey] = useState(0);
 
-  const storageKey = `krikbuzz:lastSeq:${matchId}`;
   const seenRef = useRef(new Set());
-  const lastSeqRef = useRef(0);
+  const lastSeqRef = useRef(lastSeq);
+  const prevMatchIdRef = useRef(matchId);
   const wsRef = useRef(null);
   const reconnectTimerRef = useRef(null);
   const attemptRef = useRef(0);
@@ -29,46 +33,52 @@ export function useLiveMatch(matchId) {
 
   useEffect(() => {
     let active = true;
-    seenRef.current = new Set();
-    lastSeqRef.current = Number(localStorage.getItem(storageKey)) || 0;
     attemptRef.current = 0;
 
-    const applyBall = (ball) => {
-      if (!ball || typeof ball.seq !== 'number' || seenRef.current.has(ball.seq)) return;
-      seenRef.current.add(ball.seq);
+    if (prevMatchIdRef.current !== matchId) {
+      prevMatchIdRef.current = matchId;
+      seenRef.current = new Set();
+      lastSeqRef.current = Number(localStorage.getItem(storageKey)) || 0;
+      setMatch(null);
+      setBalls([]);
+      setChatMessages([]);
+      setInningsSummary(null);
+      setLastSeq(lastSeqRef.current);
+    }
 
-      if (ball.seq > lastSeqRef.current) {
-        lastSeqRef.current = ball.seq;
-        localStorage.setItem(storageKey, String(ball.seq));
+    const persistSnapshot = (nextMatch, nextBalls) => {
+      try {
+        localStorage.setItem(cacheKey, JSON.stringify({ match: nextMatch, balls: nextBalls.slice(0, 30) }));
+      } catch {}
+    };
+
+    const applyScoreboardIfNewer = (scoreboard) => {
+      if (!scoreboard) return;
+      setMatch((prev) =>
+        !prev || (scoreboard.lastSeq ?? 0) >= (prev.lastSeq ?? 0) ? scoreboard : prev
+      );
+    };
+
+    const applyBall = (ball, scoreboard = null) => {
+      if (!ball || typeof ball.seq !== 'number') return;
+
+      if (!seenRef.current.has(ball.seq)) {
+        seenRef.current.add(ball.seq);
+        if (ball.seq > lastSeqRef.current) {
+          lastSeqRef.current = ball.seq;
+          localStorage.setItem(storageKey, String(ball.seq));
+          setLastSeq(ball.seq);
+        }
+        setBalls((prev) => {
+          const next = [ball, ...prev.filter((b) => b.seq !== ball.seq)]
+            .sort((a, b) => b.seq - a.seq)
+            .slice(0, MAX_FEED);
+          if (scoreboard) persistSnapshot(scoreboard, next);
+          return next;
+        });
       }
 
-      setBalls((prev) => [ball, ...prev].slice(0, MAX_FEED));
-      setMatch((prev) => {
-        if (!prev) return prev;
-        if (ball.innings !== prev.innings) {
-          return {
-            ...prev,
-            innings: ball.innings,
-            currentInnings: ball.innings,
-            runs: ball.runs,
-            wickets: ball.wickets,
-            legalBalls: ball.extras === 0 ? 1 : 0,
-            overs: formatOvers(ball.extras === 0 ? 1 : 0),
-            runRate: calcRunRate(ball.runs, ball.extras === 0 ? 1 : 0),
-          };
-        }
-        const legalBalls = (prev.legalBalls || 0) + (ball.extras === 0 ? 1 : 0);
-        const runs = (prev.runs || 0) + (ball.runs || 0);
-        const wickets = Math.min(10, (prev.wickets || 0) + (ball.wickets || 0));
-        return {
-          ...prev,
-          runs,
-          wickets,
-          legalBalls,
-          overs: formatOvers(legalBalls),
-          runRate: calcRunRate(runs, legalBalls),
-        };
-      });
+      applyScoreboardIfNewer(scoreboard);
     };
 
     const connectWs = () => {
@@ -84,6 +94,7 @@ export function useLiveMatch(matchId) {
         if (!active) return;
         attemptRef.current = 0;
         setConnectionState('connected');
+        setUsingCache(false);
       };
 
       ws.onmessage = (event) => {
@@ -91,7 +102,22 @@ export function useLiveMatch(matchId) {
         try {
           const msg = JSON.parse(event.data);
           if (msg.type === 'ball' && msg.data) {
-            applyBall(msg.data);
+            applyBall(msg.data, msg.scoreboard || null);
+          } else if (msg.type === 'snapshot' && msg.scoreboard) {
+            applyScoreboardIfNewer(msg.scoreboard);
+            if (msg.scoreboard.lastInningsSummary) {
+              setInningsSummary(msg.scoreboard.lastInningsSummary);
+            }
+          } else if (msg.type === 'commentary' && typeof msg.seq === 'number') {
+            setBalls((prev) =>
+              prev.map((b) =>
+                b.seq === msg.seq
+                  ? { ...b, commentary: msg.commentary, commentarySource: msg.commentarySource }
+                  : b
+              )
+            );
+          } else if (msg.type === 'innings_summary' && msg.data) {
+            setInningsSummary(msg.data);
           } else if (msg.type === 'chat' && msg.data) {
             setChatMessages((prev) => {
               if (prev.some((m) => m._id && m._id === msg.data._id)) return prev;
@@ -100,14 +126,11 @@ export function useLiveMatch(matchId) {
           } else if (msg.type === 'error') {
             setError(msg.message || 'WebSocket stream error');
           }
-        } catch {
-          // ignore malformed messages
-        }
+        } catch {}
       };
 
       ws.onerror = () => {
-        if (!active) return;
-        setConnectionState('reconnecting');
+        if (active) setConnectionState('reconnecting');
       };
 
       ws.onclose = () => {
@@ -125,23 +148,39 @@ export function useLiveMatch(matchId) {
       try {
         const [matches, ballRes] = await Promise.all([
           fetchMatches(),
-          fetchMatchBalls(matchId, 0),
+          fetchMatchBalls(matchId, 0, MAX_FEED),
         ]);
         if (!active) return;
 
         const found = matches.find((m) => m.matchId === matchId) || matches[0] || null;
         setMatch(found);
+        if (found?.lastInningsSummary) setInningsSummary(found.lastInningsSummary);
 
         const initialBalls = ballRes.balls || [];
         seenRef.current = new Set(initialBalls.map((b) => b.seq));
-        if (ballRes.latestSeq > lastSeqRef.current) {
-          lastSeqRef.current = ballRes.latestSeq;
-          localStorage.setItem(storageKey, String(ballRes.latestSeq));
-        }
-        setBalls([...initialBalls].reverse().slice(0, MAX_FEED));
+        const maxInitialSeq = initialBalls.length
+          ? initialBalls[initialBalls.length - 1].seq
+          : found?.lastSeq ?? 0;
+
+        lastSeqRef.current = maxInitialSeq;
+        localStorage.setItem(storageKey, String(maxInitialSeq));
+        setLastSeq(maxInitialSeq);
+
+        const reversed = [...initialBalls].reverse().slice(0, MAX_FEED);
+        setBalls(reversed);
+        setUsingCache(false);
+        persistSnapshot(found, reversed);
       } catch (err) {
         if (!active) return;
-        setError(err.message || 'Failed to load match data');
+        try {
+          const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+          if (cached?.match) {
+            setMatch(cached.match);
+            setBalls(cached.balls || []);
+            setUsingCache(true);
+          }
+        } catch {}
+        setError(err.message || 'Failed to load live match data');
         setConnectionState('disconnected');
       } finally {
         if (active) setLoading(false);
@@ -159,7 +198,19 @@ export function useLiveMatch(matchId) {
         wsRef.current.close();
       }
     };
-  }, [matchId, storageKey, retryKey]);
+  }, [matchId, storageKey, cacheKey, retryKey]);
 
-  return { match, balls, chatMessages, setChatMessages, loading, error, connectionState, lastSeq: lastSeqRef.current, retry };
+  return {
+    match,
+    balls,
+    chatMessages,
+    setChatMessages,
+    inningsSummary,
+    loading,
+    error,
+    usingCache,
+    connectionState,
+    lastSeq,
+    retry,
+  };
 }

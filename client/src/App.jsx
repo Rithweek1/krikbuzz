@@ -10,26 +10,26 @@ import AuthPage from './pages/AuthPage.jsx';
 export default function App() {
   return (
     <AuthProvider>
-    <BrowserRouter>
-      <Routes>
-        <Route element={<Layout />}>
-          <Route path="/" element={<LiveMatchPage />} />
-          <Route path="/matches/:matchId" element={<LiveMatchPage />} />
-          <Route
-            path="/predictions"
-            element={
-              <ProtectedRoute>
-                <PredictionsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route path="/leaderboard" element={<LeaderboardPage />} />
-          <Route path="/login" element={<AuthPage mode="login" />} />
-          <Route path="/signup" element={<AuthPage mode="signup" />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Route>
-      </Routes>
-    </BrowserRouter>
+      <BrowserRouter>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route path="/" element={<LiveMatchPage />} />
+            <Route path="/matches/:matchId" element={<LiveMatchPage />} />
+            <Route
+              path="/predictions"
+              element={
+                <ProtectedRoute>
+                  <PredictionsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="/leaderboard" element={<LeaderboardPage />} />
+            <Route path="/login" element={<AuthPage mode="login" />} />
+            <Route path="/signup" element={<AuthPage mode="signup" />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
     </AuthProvider>
   );
 }
