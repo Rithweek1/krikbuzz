@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/$/, '');
+import { API_URL } from '../api/config.js';
 
 export default function ChatPanel({ matchId, messages, setMessages }) {
   const [text, setText] = useState('');

@@ -8,12 +8,20 @@ import matchRoutes from './routes/matchRoutes.js';
 
 const app = express();
 
+const VERCEL_ORIGIN_REGEX = /^https:\/\/[a-z0-9-]+\.vercel\.app$/i;
+
+const isAllowedOrigin = (origin) => {
+  if (!origin) return true; // non-browser clients (curl, health checks)
+  const normalized = origin.trim().replace(/\/+$/, '');
+  return env.clientOrigins.includes(normalized) || VERCEL_ORIGIN_REGEX.test(normalized);
+};
+
 const corsOptions = {
   origin(origin, callback) {
-    // Allow non-browser clients (curl, health checks, server-to-server)
-    if (!origin || env.clientOrigins.includes(origin)) {
+    if (isAllowedOrigin(origin)) {
       return callback(null, true);
     }
+    console.warn(`[cors] Blocked origin: ${origin} (allowed: ${env.clientOrigins.join(', ')})`);
     return callback(new AppError(`CORS blocked for origin: ${origin}`, 403));
   },
   credentials: true,

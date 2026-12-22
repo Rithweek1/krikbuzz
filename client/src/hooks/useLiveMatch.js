@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchMatchBalls, fetchMatches } from '../api/matchApi.js';
-
-const WS_BASE = (import.meta.env.VITE_WS_URL || 'ws://localhost:5000').replace(/\/$/, '');
+import { WS_BASE } from '../api/config.js';
 const MAX_FEED = 100;
 const formatOvers = (legalBalls) => `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`;
 const calcRunRate = (runs, legalBalls) =>

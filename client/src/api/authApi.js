@@ -1,4 +1,4 @@
-const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/$/, '');
+import { API_URL } from './config.js';
 
 const request = async (path, options = {}) => {
   const res = await fetch(`${API_URL}${path}`, options);
