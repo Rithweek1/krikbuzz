@@ -19,6 +19,8 @@
     "express": "^5.1.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^9.13.6",
+    "redis": "^6.4.0",
+    "web-push": "^4.0.0",
     "ws": "^8.18.2"
   }
 }

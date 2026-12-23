@@ -3,7 +3,7 @@ const SHELL_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/icon-192.pn
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS)).catch(() => {})
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS)).catch(() => { })
   );
   self.skipWaiting();
 });
@@ -30,7 +30,7 @@ self.addEventListener('fetch', (event) => {
         .then((res) => {
           if (res.ok) {
             const clone = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone)).catch(() => {});
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone)).catch(() => { });
           }
           return res;
         })
@@ -40,4 +40,37 @@ self.addEventListener('fetch', (event) => {
   }
 
   event.respondWith(caches.match(request).then((hit) => hit || fetch(request)));
+});
+
+self.addEventListener("push", (event) => {
+  console.log("PUSH EVENT RECEIVED");
+
+  let data = {};
+
+  if (event.data) {
+    const message = event.data.text();
+
+    try {
+      data = JSON.parse(message);
+    } catch {
+      data = {
+        title: "Krikbuzz Live",
+        body: message || "New match update!"
+      };
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(
+      data.title || "Krikbuzz Live",
+      {
+        body: data.body || "New match update!",
+        icon: "/icon-192.png"
+      }
+    ).then(() => {
+      console.log("NOTIFICATION DISPLAYED");
+    }).catch((error) => {
+      console.error("NOTIFICATION ERROR:", error);
+    })
+  );
 });

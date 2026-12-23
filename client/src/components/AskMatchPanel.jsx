@@ -23,6 +23,15 @@ export default function AskMatchPanel({ matchId }) {
   const recogRef = useRef(null);
 
   const hasVoice = Boolean(getSpeechRecognition());
+  const hasTts = typeof window !== 'undefined' && 'speechSynthesis' in window;
+
+  const speakAnswer = (text) => {
+    if (!hasTts || !text) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'en-IN';
+    window.speechSynthesis.speak(utterance);
+  };
 
   const submitQuestion = async (rawQ) => {
     const q = (rawQ ?? question).trim();
@@ -142,6 +151,16 @@ export default function AskMatchPanel({ matchId }) {
         >
           <p className="text-[11px] uppercase tracking-wider text-slate-400">Q: {result.question}</p>
           <p className="mt-1 leading-relaxed">{result.answer}</p>
+          {hasTts && (
+            <button
+              type="button"
+              onClick={() => speakAnswer(result.answer)}
+              aria-label="Read answer aloud"
+              className="mt-2 rounded border border-slate-600 bg-slate-900/70 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-emerald-500/50 hover:text-emerald-300"
+            >
+              Read Aloud
+            </button>
+          )}
         </div>
       )}
     </section>

@@ -4,8 +4,15 @@ import { createPrediction, getLeaderboard, getMyPredictions } from '../controlle
 import { getChatMessages, postChatMessage } from '../controllers/chatController.js';
 import { askMatch } from '../controllers/askController.js';
 import { authenticate, requireAdmin } from '../middleware/auth.js';
-
+import {
+  getPushPublicKey,
+  subscribeToPush,
+  unsubscribeFromPush,
+} from '../controllers/pushController.js';
 const router = Router();
+router.get('/push/vapid-public-key', getPushPublicKey);
+router.post('/push/subscribe', authenticate, subscribeToPush);
+router.post('/push/unsubscribe', authenticate, unsubscribeFromPush);
 
 router.get('/', getMatches);
 router.get('/:id/balls', getMatchBalls);

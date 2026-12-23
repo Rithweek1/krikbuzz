@@ -87,6 +87,7 @@ export const answerMatchQuestion = async (matchId, rawQuestion) => {
     return { available: false, answer: `${REFUSAL_PREFIX} Match "${matchId}" was not found.` };
   }
 
+  let quotaExceeded = false;
   try {
     const res = await generateGeminiText({
       systemInstruction:
@@ -101,6 +102,7 @@ export const answerMatchQuestion = async (matchId, rawQuestion) => {
       timeoutMs: 5000,
     });
 
+    if (res.quotaExceeded) quotaExceeded = true;
     if (res.available && res.text) {
       const refused = res.text.toLowerCase().startsWith("i can't answer that") || res.text.toLowerCase().startsWith('unavailable:');
       return {
@@ -113,5 +115,14 @@ export const answerMatchQuestion = async (matchId, rawQuestion) => {
     console.warn('[ai:ask] Fallback used:', err.message);
   }
 
-  return { ...deterministicFallback(snapshot, question), source: 'deterministic' };
+  const fallback = deterministicFallback(snapshot, question);
+  if (quotaExceeded && !fallback.available) {
+    return {
+      available: false,
+      quotaExceeded: true,
+      answer: 'Ask the Match AI is temporarily unavailable due to API quota limits. You can still ask about the current score, run rate, wickets, top scorer, top bowler, or last over.',
+      source: 'deterministic',
+    };
+  }
+  return { ...fallback, source: 'deterministic' };
 };

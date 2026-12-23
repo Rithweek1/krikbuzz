@@ -24,4 +24,7 @@ export const env = {
   adminEmail: process.env.ADMIN_EMAIL || '',
   adminPassword: process.env.ADMIN_PASSWORD || '',
   adminName: process.env.ADMIN_NAME || 'Admin',
+ vapidPublicKey: process.env.VAPID_PUBLIC_KEY || '',
+vapidPrivateKey: process.env.VAPID_PRIVATE_KEY || '',
+vapidSubject: process.env.VAPID_SUBJECT || '',
 };

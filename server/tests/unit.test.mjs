@@ -6,6 +6,7 @@ import { applyDelivery } from '../src/services/demoSimulator.js';
 import { buildInningsStats } from '../src/services/matchStatsService.js';
 import { buildFallbackCommentary } from '../src/services/commentaryService.js';
 import { regexModerationCheck } from '../src/services/moderationService.js';
+import { isQuotaExceededError } from '../src/services/geminiService.js';
 
 test('overs and run rate handle legal balls only', () => {
   assert.equal(formatOvers(0), '0.0');
@@ -75,4 +76,10 @@ test('fallback commentary includes matchup and event', () => {
   const line = buildFallbackCommentary({ bowler: 'M. Starc', batter: 'V. Kohli', batterRuns: 6, extras: 0, wickets: 0 });
   assert.match(line, /M\. Starc to V\. Kohli/);
   assert.match(line, /SIX/);
+});
+
+test('isQuotaExceededError detects Gemini 429 and RESOURCE_EXHAUSTED errors', () => {
+  assert.equal(isQuotaExceededError({ status: 429, message: 'Too many requests' }), true);
+  assert.equal(isQuotaExceededError(new Error('RESOURCE_EXHAUSTED: quota exceeded')), true);
+  assert.equal(isQuotaExceededError(new Error('Network timeout')), false);
 });

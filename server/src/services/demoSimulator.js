@@ -1,4 +1,6 @@
+import { sendWicketPushNotifications } from './pushService.js';
 import mongoose from 'mongoose';
+
 import { env } from '../config/env.js';
 import { Match } from '../models/Match.js';
 import { Ball } from '../models/Ball.js';
@@ -359,13 +361,20 @@ export const generateNextBall = async (rng = Math.random, { skipLock = false } =
     const scoreboard = buildScoreboard(updatedMatch || nextState);
     const ballObj = savedBall.toObject ? savedBall.toObject() : savedBall;
 
-    publishEvent({
-      type: 'ball',
-      matchId: DEMO_MATCH_ID,
-      seq: ballObj.seq,
-      ball: ballObj,
-      scoreboard,
-    });
+   publishEvent({
+  type: 'ball',
+  matchId: DEMO_MATCH_ID,
+  seq: ballObj.seq,
+  ball: ballObj,
+  scoreboard,
+});
+
+if (ballObj.wickets > 0) {
+  void sendWicketPushNotifications(ballObj).catch((error) => {
+    console.error('[push] Wicket notification error:', error.message);
+  });
+}
+
 
     void runPostBallAsyncTasks({ savedBall: ballObj, result });
 

@@ -77,6 +77,20 @@ export default function PredictionsPage() {
     }
   };
 
+  const selectedOverNum = Number(over);
+  const selectedInningsNum = Number(innings);
+  const nextOpenOver = match
+    ? (match.nextOpenOver ?? Math.floor((match.legalBalls || 0) / 6) + 1)
+    : null;
+  const isLocked = Boolean(
+    match &&
+    (selectedInningsNum < match.innings ||
+      (selectedInningsNum === match.innings && selectedOverNum < nextOpenOver))
+  );
+  const existingPick = myPreds.find(
+    (p) => Number(p.innings) === selectedInningsNum && Number(p.over) === selectedOverNum
+  );
+
   return (
     <div className="mx-auto max-w-xl space-y-6">
       <section className="rounded-xl border border-slate-800/80 bg-gradient-to-b from-[#0d172a] to-[#091120] p-6">
@@ -88,9 +102,26 @@ export default function PredictionsPage() {
         </p>
 
         {match && (
-          <p className="mt-3 rounded-md border border-slate-800 bg-slate-950/70 px-3 py-2 text-xs text-slate-300">
-            Live now: <strong className="text-white">Inn {match.innings} · {match.overs} ov</strong> ({match.runs}/{match.wickets})
-            {' · '}Next open: <strong className="text-emerald-400">Over {match.nextOpenOver < 20 ? match.nextOpenOver : 'Next Innings 0'}</strong>
+          <div aria-live="polite" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-800 bg-slate-950/70 px-3 py-2 text-xs text-slate-300">
+            <span>
+              Live now: <strong className="text-white">Inn {match.innings} · {match.overs} ov</strong> ({match.runs}/{match.wickets})
+              {' · '}Next open: <strong className="text-emerald-400">Over {nextOpenOver < 20 ? nextOpenOver : 'Next Innings 0'}</strong>
+            </span>
+            <span
+              className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                isLocked
+                  ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                  : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+              }`}
+            >
+              {isLocked ? 'Locked' : 'Open'}
+            </span>
+          </div>
+        )}
+
+        {existingPick && (
+          <p aria-live="polite" className="mt-3 rounded-md border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
+            Your pick for Inn {existingPick.innings}, Over {existingPick.over}: <strong className="text-white">{existingPick.bucket} runs</strong> ({existingPick.status}).
           </p>
         )}
 
@@ -149,10 +180,10 @@ export default function PredictionsPage() {
 
           <button
             type="submit"
-            disabled={submitting}
-            className="w-full rounded-md bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+            disabled={submitting || isLocked || Boolean(existingPick)}
+            className="w-full rounded-md bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-emerald-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 disabled:opacity-50"
           >
-            {submitting ? 'Submitting...' : 'Submit Prediction'}
+            {submitting ? 'Submitting...' : isLocked ? 'Over Locked' : existingPick ? 'Prediction Submitted' : 'Submit Prediction'}
           </button>
         </form>
       </section>

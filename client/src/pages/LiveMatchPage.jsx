@@ -1,3 +1,4 @@
+import { usePushNotifications } from '../hooks/usePushNotifications.js';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useLiveMatch } from '../hooks/useLiveMatch.js';
@@ -26,6 +27,13 @@ const ballBadge = (ball) => {
 export default function LiveMatchPage() {
   const { matchId = 'demo' } = useParams();
   const { user, token } = useAuth();
+  const {
+  isSubscribed,
+  loading: pushLoading,
+  error: pushError,
+  enableNotifications,
+  disableNotifications,
+} = usePushNotifications(matchId, token);
   const {
     match,
     balls,
@@ -92,16 +100,33 @@ export default function LiveMatchPage() {
             <span className="text-xs text-slate-400">
               Innings {match?.innings ?? '-'} · Last Seq <code className="text-emerald-400">{lastSeq}</code>
             </span>
-            {user?.role === 'admin' && (
-              <button
-                type="button"
-                disabled={simBusy}
-                onClick={handleSimulate}
-                className="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50"
-              >
-                {simBusy ? 'Bowling...' : 'Bowl Next Ball'}
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+  {user?.role === 'admin' && (
+    <button
+      type="button"
+      disabled={simBusy}
+      onClick={handleSimulate}
+      className="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50"
+    >
+      {simBusy ? 'Bowling...' : 'Bowl Next Ball'}
+    </button>
+  )}
+
+  {user && (
+    <button
+      type="button"
+      disabled={pushLoading}
+      onClick={isSubscribed ? disableNotifications : enableNotifications}
+      className="rounded-md border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-xs font-semibold text-sky-300 hover:bg-sky-500/25 disabled:opacity-50"
+    >
+      {pushLoading
+        ? 'Please wait...'
+        : isSubscribed
+          ? 'Disable Wicket Alerts'
+          : 'Enable Wicket Alerts'}
+    </button>
+  )}
+</div>
           </div>
         </div>
 
@@ -138,6 +163,11 @@ export default function LiveMatchPage() {
           </div>
         </div>
       </section>
+      {pushError && (
+  <p role="alert" className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-300">
+    {pushError}
+  </p>
+)}
 
       {/* G2: AI Innings Summary */}
       {inningsSummary && (
